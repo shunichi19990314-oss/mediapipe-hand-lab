@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MediaPipe Hand Lab — Real-time hand tracking in your browser</title>
+<meta name="description" content="Browser-only hand tracking with MediaPipe Hand Landmarker: 21-point skeleton, gesture recognition, pinch detection. No server, no install — with a built-in simulator fallback.">
+<style>
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #e2e8f0; }
+header { max-width: 960px; margin: 0 auto; padding: 28px 16px 8px; }
+h1 { margin: 0; font-size: 1.9rem; }
+.subtitle { color: #94a3b8; margin: 6px 0 0; }
+main { max-width: 960px; margin: 0 auto; padding: 12px 16px 40px; }
+.stage { position: relative; background: #1e293b; border: 1px solid #334155; border-radius: 12px; overflow: hidden; }
+.stage video { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #0b1220; transform: scaleX(-1); }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.badge { position: absolute; top: 10px; left: 10px; background: rgba(15,23,42,.85); border: 1px solid #334155; border-radius: 999px; padding: 4px 12px; font-size: .8rem; display: flex; gap: 6px; align-items: center; z-index: 2; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: #f59e0b; display: inline-block; }
+.dot.ok { background: #22c55e; }
+.dot.warn { background: #f59e0b; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+button, select { font: inherit; padding: 9px 16px; border-radius: 8px; border: 1px solid #475569; background: #1e293b; color: #e2e8f0; cursor: pointer; }
+button.primary { background: #0284c7; border-color: #0284c7; color: #fff; }
+button:hover { filter: brightness(1.15); }
+.sim-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 14px; color: #94a3b8; font-size: .9rem; }
+.sim-row label { color: #cbd5e1; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.stat { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 12px; }
+.stat .k { font-size: .8rem; color: #94a3b8; }
+.stat .v { font-size: 1.4rem; font-weight: 700; margin-top: 2px; }
+.stat .v small { font-size: .85rem; color: #94a3b8; font-weight: 400; }
+.gesture-card { background: linear-gradient(135deg, #0c4a6e, #1e293b); border: 1px solid #075985; border-radius: 12px; padding: 18px; margin-bottom: 16px; text-align: center; }
+.gesture-card .k { font-size: .85rem; color: #7dd3fc; text-transform: uppercase; letter-spacing: .08em; }
+#gesture { font-size: 2.2rem; font-weight: 800; margin: 4px 0 0; }
+#gesture-en { color: #94a3b8; font-size: .9rem; }
+.log-card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; }
+.log-title { font-weight: 700; margin: 0 0 8px; }
+#log { max-height: 180px; overflow-y: auto; font-size: .9rem; }
+.log-row { display: flex; gap: 12px; padding: 4px 0; border-bottom: 1px solid #334155; }
+.log-time { color: #94a3b8; font-variant-numeric: tabular-nums; }
+.log-empty { color: #94a3b8; }
+footer { max-width: 960px; margin: 0 auto; padding: 0 16px 32px; color: #64748b; font-size: .85rem; }
+footer a { color: #38bdf8; }
+.gestures { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.gestures span { background: #1e293b; border: 1px solid #334155; border-radius: 999px; padding: 3px 10px; font-size: .8rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>MediaPipe Hand Lab</h1>
+  <p class="subtitle">Real-time hand tracking &amp; gesture recognition — 100% in your browser</p>
+</header>
+<main>
+  <div class="stage">
+    <div class="badge"><span class="dot warn" id="status-dot"></span><span id="status">Loading…</span></div>
+    <video id="video" autoplay muted playsinline></video>
+    <canvas id="overlay"></canvas>
+  </div>
+
+  <div class="controls">
+    <button class="primary" id="btn-camera">Start camera</button>
+    <button id="btn-sim">Simulator</button>
+    <button id="btn-stop">Stop</button>
+    <button id="btn-export">Export JSON</button>
+    <button id="btn-clear">Clear log</button>
+    <button id="btn-lang">日本語</button>
+  </div>
+
+  <div class="sim-row">
+    <label for="sim-gesture">Simulated gesture</label>
+    <select id="sim-gesture">
+      <option value="open_palm">Open Palm</option>
+      <option value="fist">Fist</option>
+      <option value="point">Point</option>
+      <option value="peace">Peace</option>
+      <option value="thumbs_up">Thumbs Up</option>
+      <option value="pinch">Pinch</option>
+      <option value="rock">Rock On</option>
+      <option value="four">Four Fingers</option>
+    </select>
+    <span id="sim-note">Simulator: no camera or model needed. The skeleton is generated locally.</span>
+  </div>
+
+  <div class="gesture-card">
+    <div class="k" data-i18n="gesture">Gesture</div>
+    <div id="gesture">—</div>
+    <div id="gesture-en"></div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="k" data-i18n="fingers">Fingers up</div><div class="v" id="fingers">—</div></div>
+    <div class="stat"><div class="k" data-i18n="pinch">Pinch distance</div><div class="v" id="pinch">—</div></div>
+    <div class="stat"><div class="k" data-i18n="fps">FPS</div><div class="v" id="fps">—</div></div>
+    <div class="stat"><div class="k" data-i18n="hands">Hands</div><div class="v" id="hands">0</div></div>
+    <div class="stat"><div class="k">Mode</div><div class="v"><small id="mode">—</small></div></div>
+  </div>
+
+  <div class="log-card">
+    <p class="log-title">Gesture log</p>
+    <div id="log"></div>
+  </div>
+
+  <div class="gestures">
+    <span>✋ Open Palm</span><span>✊ Fist</span><span>☝️ Point</span><span>✌️ Peace</span>
+    <span>👍 Thumbs Up</span><span>🤏 Pinch</span><span>🤘 Rock On</span>
+  </div>
+</main>
+<footer>
+  <p>Powered by <a href="https://developers.google.com/mediapipe/solutions/vision/hand_landmarker">MediaPipe Hand Landmarker</a> (Tasks Vision, loaded from CDN). The hand model (~8 MB) downloads on first camera start; if it fails, the built-in simulator takes over so the demo never goes blank. Your camera feed never leaves your device. Gesture classification, smoothing and the simulator are dependency-free, hand-written JavaScript — see <code>hand.js</code>.</p>
+</footer>
+<script type="module" src="./app.js?v=1"></script>
+</body>
+</html>
